@@ -2,6 +2,7 @@ package ring
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"unicode"
 )
@@ -171,7 +172,7 @@ func TestSimple(t *testing.T) {
 	const ringSize = 10
 	r := New[int](ringSize)
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PushBack(i)
 	}
 	if r.Front() != 0 {
@@ -181,7 +182,7 @@ func TestSimple(t *testing.T) {
 		t.Fatalf("expected %d at back, got %d", ringSize-1, r.Back())
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		if r.Front() != i {
 			t.Error("peek", i, "had value", r.Front())
 		}
@@ -191,7 +192,7 @@ func TestSimple(t *testing.T) {
 		}
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PushFront(i)
 	}
 	for i := ringSize - 1; i >= 0; i-- {
@@ -206,16 +207,16 @@ func TestWrap(t *testing.T) {
 	const ringSize = 10
 	r := New[int](ringSize)
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PushBack(i)
 	}
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		r.PopFront()
 		r.PushBack(ringSize + i)
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		if r.Front() != i+3 {
 			t.Error("peek", i, "had value", r.Front())
 		}
@@ -227,15 +228,15 @@ func TestWrapReverse(t *testing.T) {
 	const ringSize = 10
 	r := New[int](ringSize)
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PushFront(i)
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		r.PopBack()
 		r.PushFront(ringSize + i)
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		if r.Back() != i+3 {
 			t.Error("peek", i, "had value", r.Front())
 		}
@@ -251,7 +252,7 @@ func TestLen(t *testing.T) {
 		t.Error("empty ring length not 0")
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PushBack(i)
 		if r.Len() != i+1 {
 			t.Error("adding: ring with", i, "elements has length", r.Len())
@@ -267,7 +268,7 @@ func TestLen(t *testing.T) {
 		t.Fatal("wrong size for full ring")
 	}
 
-	for i := 0; i < ringSize; i++ {
+	for i := range ringSize {
 		r.PopFront()
 		if r.Len() != ringSize-i-1 {
 			t.Error("removing: ring with", ringSize-i-i, "elements has length", r.Len())
@@ -279,7 +280,7 @@ func TestBack(t *testing.T) {
 	const ringSize = 10
 	r := New[int](ringSize)
 
-	for i := 0; i < ringSize+5; i++ {
+	for i := range ringSize + 5 {
 		r.PushBack(i)
 		if r.Back() != i {
 			t.Errorf("Back returned wrong value")
@@ -289,14 +290,13 @@ func TestBack(t *testing.T) {
 
 func checkRotate(t *testing.T, size int) {
 	r := New[int](size)
-
-	for i := 0; i < size; i++ {
+	for i := range size {
 		r.PushBack(i)
 	}
 
-	for i := 0; i < r.Len(); i++ {
+	for i := range r.Len() {
 		x := i
-		for n := 0; n < r.Len(); n++ {
+		for n := range r.Len() {
 			if r.At(n) != x {
 				t.Fatalf("a[%d] != %d after rotate and copy", n, x)
 			}
@@ -321,9 +321,9 @@ func checkRotate(t *testing.T, size int) {
 func TestRotate(t *testing.T) {
 	checkRotate(t, 10)
 
-	r := New[int](10)
+	r := New[int](16)
 
-	for i := 0; i < r.Cap(); i++ {
+	for i := range 10 {
 		r.PushBack(i)
 	}
 	r.Rotate(11)
@@ -338,7 +338,7 @@ func TestRotate(t *testing.T) {
 	if r.Front() != 0 {
 		t.Error("should not have rotated")
 	}
-	r.Reset()
+	r.Clear()
 	r.PushBack(0)
 	r.Rotate(13)
 	if r.Front() != 0 {
@@ -371,7 +371,7 @@ func TestAt(t *testing.T) {
 func TestSet(t *testing.T) {
 	r := New[int](1000)
 
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		r.PushBack(i)
 		r.Set(i, i+50)
 	}
@@ -384,29 +384,51 @@ func TestSet(t *testing.T) {
 	}
 }
 
-func TestReset(t *testing.T) {
+func TestClear(t *testing.T) {
+	var nilRing *Ring[int]
+	nilRing.Clear()
+
 	r := New[int](100)
 
-	for i := 0; i < 100; i++ {
+	r.PushBack(1)
+	r.PopFront()
+	before := r.head
+	r.Clear()
+	if r.head != before {
+		t.Error("clearing empty ring should have done nothing")
+	}
+
+	for i := range 100 {
 		r.PushBack(i)
 	}
 	if r.Len() != 100 {
 		t.Error("push: ring with 100 elements has length", r.Len())
 	}
-	cap := len(r.buf)
-	r.Reset()
+	cap := r.Cap()
+	r.Clear()
 	if r.Len() != 0 {
 		t.Error("empty ring length not 0 after clear")
 	}
-	if len(r.buf) != cap {
+	if r.Cap() != cap {
 		t.Error("ring capacity changed after clear")
 	}
 
-	// Check that there are no remaining references after Reset()
-	for i := 0; i < len(r.buf); i++ {
+	// Check that there are no remaining references after Clear()
+	for i := range len(r.buf) {
 		if r.buf[i] != 0 {
-			t.Logf("r[%d] = %d", i, r.buf[i])
-			t.Error("ring has non-nil deleted elements after Reset()")
+			t.Error("ringe has non-nil deleted elements after Clear()")
+			break
+		}
+	}
+
+	for i := range 128 {
+		r.PushBack(i)
+	}
+	r.Clear()
+	// Check that there are no remaining references after Clear()
+	for i := range len(r.buf) {
+		if r.buf[i] != 0 {
+			t.Error("ring has non-nil deleted elements after Clear()")
 			break
 		}
 	}
@@ -598,6 +620,80 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+func TestIter(t *testing.T) {
+	r := New[int](50)
+
+	for range r.Iter() {
+		t.Fatal("iterated when empty")
+	}
+
+	for i := range 50 {
+		r.PushBack(i)
+	}
+
+	// Front to back.
+	var i int
+	for item := range r.Iter() {
+		if item != i {
+			t.Errorf("index %d contains %d", i, item)
+		}
+		if i == 40 {
+			break
+		}
+		i++
+	}
+
+	assertPanics(t, "Iter must panic when ring modified during iteration", func() {
+		for item := range r.Iter() {
+			if item == 42 {
+				r.PushBack(51)
+				r.PopFront()
+			}
+		}
+	})
+
+	for i := 50; i < 60; i++ {
+		r.PushFront(i)
+	}
+	items := slices.Sorted(r.Iter())
+	if !slices.IsSorted(items) {
+		t.Fatal("expected sorted slice")
+	}
+}
+
+func TestRIter(t *testing.T) {
+	r := New[int](50)
+
+	for range r.RIter() {
+		t.Fatal("iterated when empty")
+	}
+
+	for i := range 50 {
+		r.PushBack(i)
+	}
+
+	// Back to front
+	i := r.Len() - 1
+	for item := range r.RIter() {
+		if item != i {
+			t.Fatalf("index %d contains %d", i, item)
+		}
+		if i == 10 {
+			break
+		}
+		i--
+	}
+
+	assertPanics(t, "RIter must panic when ring modified during iteration", func() {
+		for item := range r.RIter() {
+			if item == 42 {
+				r.PushBack(51)
+				r.PopFront()
+			}
+		}
+	})
+}
+
 func TestFrontBackOutOfRangePanics(t *testing.T) {
 	const msg = "should panic when peeking empty ring"
 	r := New[rune](16)
@@ -697,6 +793,13 @@ func TestInsertOutOfRangePanics(t *testing.T) {
 
 	assertPanics(t, "should panic when inserting out of range", func() {
 		r.Insert(2, "B")
+	})
+
+	for range r.Cap() {
+		r.PushBack("A")
+	}
+	assertPanics(t, "should panic when inserting into full ringe", func() {
+		r.Insert(1, "X")
 	})
 }
 
