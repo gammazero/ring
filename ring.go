@@ -1,6 +1,9 @@
 package ring
 
-import "fmt"
+import (
+	"fmt"
+	"iter"
+)
 
 // Ring is a fixed-size circular buffer of items of the type sepcified by the
 // type argument. Pushing an item onto a full Ring overwrites the item at the
@@ -251,7 +254,7 @@ func (r *Ring[T]) Insert(at int, item T) {
 	if at*2 < r.count {
 		r.PushFront(item)
 		front := r.head
-		for i := 0; i < at; i++ {
+		for range at {
 			next := r.next(front)
 			r.buf[front], r.buf[next] = r.buf[next], r.buf[front]
 			front = next
@@ -261,7 +264,7 @@ func (r *Ring[T]) Insert(at int, item T) {
 	swaps := r.count - at
 	r.PushBack(item)
 	back := r.prev(r.tail)
-	for i := 0; i < swaps; i++ {
+	for range swaps {
 		prev := r.prev(back)
 		r.buf[back], r.buf[prev] = r.buf[prev], r.buf[back]
 		back = prev
@@ -284,7 +287,7 @@ func (r *Ring[T]) Remove(at int) T {
 
 	rm := (r.head + at) % len(r.buf)
 	if at*2 < r.count {
-		for i := 0; i < at; i++ {
+		for range at {
 			prev := r.prev(rm)
 			r.buf[prev], r.buf[rm] = r.buf[rm], r.buf[prev]
 			rm = prev
@@ -292,7 +295,7 @@ func (r *Ring[T]) Remove(at int) T {
 		return r.PopFront()
 	}
 	swaps := r.count - at - 1
-	for i := 0; i < swaps; i++ {
+	for range swaps {
 		next := r.next(rm)
 		r.buf[rm], r.buf[next] = r.buf[next], r.buf[rm]
 		rm = next
@@ -300,18 +303,62 @@ func (r *Ring[T]) Remove(at int) T {
 	return r.PopBack()
 }
 
-// Reset resets the Ring to be empty, but it retains the underlying storage for
-// use by future writes.
-func (r *Ring[T]) Reset() {
-	var zero T
-	l := len(r.buf)
-	h := r.head
-	for i := 0; i < r.Len(); i++ {
-		r.buf[(h+i)%l] = zero
+// Iter returns a go iterator to range over all items in the Ring, yielding
+// each item from front (index 0) to back (index Len()-1). Modification of Ring
+// during iteration panics.
+func (r *Ring[T]) Iter() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		origHead := r.head
+		origTail := r.tail
+		head := origHead
+		for range r.Len() {
+			if r.head != origHead || r.tail != origTail {
+				panic("ring: modified during iteration")
+			}
+			if !yield(r.buf[head]) {
+				return
+			}
+			head = r.next(head)
+		}
 	}
+}
+
+// RIter returns a reverse go iterator to range over all items in the Ring,
+// yielding each item from back (index Len()-1) to front (index 0).
+// Modification of Ring during iteration panics.
+func (r *Ring[T]) RIter() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		origHead := r.head
+		origTail := r.tail
+		tail := origTail
+		for range r.Len() {
+			if r.head != origHead || r.tail != origTail {
+				panic("ring: modified during iteration")
+			}
+			tail = r.prev(tail)
+			if !yield(r.buf[tail]) {
+				return
+			}
+		}
+	}
+}
+
+// Clear removes all elements from the Ring,
+func (r *Ring[T]) Clear() {
+	if r.Len() == 0 {
+		return
+	}
+	head, tail := r.head, r.tail
+	r.count = 0
 	r.head = 0
 	r.tail = 0
-	r.count = 0
+
+	if head >= tail {
+		// [DEF....ABC]
+		clear(r.buf[head:])
+		head = 0
+	}
+	clear(r.buf[head:tail])
 }
 
 // prev returns the previous buffer position wrapping around buffer.
@@ -323,30 +370,6 @@ func (r *Ring[T]) prev(i int) int {
 // next returns the next buffer position wrapping around buffer.
 func (r *Ring[T]) next(i int) int {
 	return (i + 1) % len(r.buf)
-}
-
-// Resize resizes the Ring to have the specified capacity. Any items present in
-// the Ring are copied into the resized ring.
-func (r *Ring[T]) Resize(newSize int) {
-	if r.count == newSize {
-		return
-	}
-
-	newBuf := make([]T, newSize)
-	var n int
-	if r.tail > r.head {
-		n = copy(newBuf, r.buf[r.head:r.tail])
-	} else {
-		n = copy(newBuf, r.buf[r.head:])
-		if n < len(r.buf) {
-			n += copy(newBuf[n:], r.buf[:r.tail])
-		}
-	}
-
-	r.count = n
-	r.head = 0
-	r.tail = n
-	r.buf = newBuf
 }
 
 func outOfRangeText(i, len int) string {

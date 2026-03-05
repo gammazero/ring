@@ -1,3 +1,3 @@
 module github.com/gammazero/ring
 
-go 1.19
+go 1.25
